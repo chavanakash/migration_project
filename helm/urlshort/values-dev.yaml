@@ -2,7 +2,7 @@
 # CI rewrites the line tagged @ci-image-tag; scripts/cutover/* rewrite the
 # lines tagged @cutover-*. Keep those markers intact.
 image:
-  tag: "latest"  # @ci-image-tag
+  tag: "sha-b43f62e"  # @ci-image-tag
 
 replicaCount: 2
 
