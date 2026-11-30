@@ -1,0 +1,65 @@
+# Defaults. Environment files (values-dev.yaml / values-prod.yaml) override these.
+
+image:
+  repository: ghcr.io/chavanakash/urlshort
+  tag: ""                # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 2
+
+app:
+  servedBy: k8s
+  # Write freeze for the database cutover (Phase 6). Pods roll when it changes.
+  readOnly: false
+
+# Where the app's data lives.
+#   host: ""  -> the in-cluster Postgres below
+#   host: <ip> -> an external database (the legacy db-vm during the cutover)
+database:
+  host: ""
+  port: 5432
+  name: urlshort
+  user: urlshort
+  # Lab only. Real setups: External Secrets / Sealed Secrets, never plain Git.
+  password: urlshort-lab-password
+
+postgres:
+  enabled: true
+  image: postgres:16-alpine
+  storage: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
+service:
+  port: 80
+
+ingress:
+  enabled: true
+  className: traefik
+  host: urlshort.localtest.me
+
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 192Mi }
+
+probes:
+  liveness:  { path: /healthz, initialDelaySeconds: 5, periodSeconds: 10, failureThreshold: 3 }
+  readiness: { path: /readyz,  initialDelaySeconds: 3, periodSeconds: 5,  failureThreshold: 2 }
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# Needs the Prometheus Operator CRDs (kube-prometheus-stack, Phase 5).
+monitoring:
+  serviceMonitor: false
+  prometheusRule: false
+  grafanaDashboard: false

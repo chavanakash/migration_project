@@ -1,0 +1,36 @@
+- name: Install nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Site config
+  ansible.builtin.template:
+    src: urlshort.conf.j2
+    dest: /etc/nginx/sites-available/urlshort
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Enable site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/urlshort
+    dest: /etc/nginx/sites-enabled/urlshort
+    state: link
+  notify: Reload nginx
+
+- name: Disable default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: Validate config before any reload
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Ensure nginx running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

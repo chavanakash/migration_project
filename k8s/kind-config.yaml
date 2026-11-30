@@ -1,0 +1,19 @@
+# 1 control plane + 2 workers. Host ports 8080/8443 map into the node that
+# runs Traefik, so http://urlshort.localtest.me:8080 reaches the Ingress.
+# (*.localtest.me resolves to 127.0.0.1 - no /etc/hosts edits needed.)
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: migration-lab
+nodes:
+  - role: control-plane
+    labels:
+      ingress-ready: "true"
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 8080
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 8443
+        protocol: TCP
+  - role: worker
+  - role: worker

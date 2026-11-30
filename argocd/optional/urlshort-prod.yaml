@@ -1,0 +1,32 @@
+# Not in argocd/apps/ on purpose - a second environment needs ~1 GB more RAM.
+# To enable: move this file into argocd/apps/ and push.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: urlshort-prod
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/chavanakash/migration_project.git
+    targetRevision: main
+    path: helm/urlshort
+    helm:
+      releaseName: urlshort
+      valueFiles:
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: urlshort-prod
+  syncPolicy:
+    # Prod: auto-sync off. Promotion is a deliberate click / `argocd app sync`.
+    syncOptions:
+      - CreateNamespace=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]

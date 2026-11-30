@@ -1,0 +1,32 @@
+# Traefik as the Ingress controller, bound to host ports on the
+# ingress-ready node (kind has no cloud LoadBalancer).
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+
+ports:
+  web:
+    hostPort: 80
+  websecure:
+    hostPort: 443
+
+service:
+  spec:
+    type: ClusterIP
+
+nodeSelector:
+  ingress-ready: "true"
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
+# hostPort means only one pod per node can bind - so recreate, don't surge.
+updateStrategy:
+  type: Recreate
+  rollingUpdate: null
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 192Mi }

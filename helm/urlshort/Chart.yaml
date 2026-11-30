@@ -1,0 +1,6 @@
+apiVersion: v2
+name: urlshort
+description: URL shortener + PostgreSQL, the workload for the migration lab
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

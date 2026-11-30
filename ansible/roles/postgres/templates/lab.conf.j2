@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+listen_addresses = '*'
+wal_level = {{ postgres_wal_level }}
+max_replication_slots = 10
+max_wal_senders = 10

@@ -1,0 +1,15 @@
+# Rebuild the whole legacy estate:  ansible-playbook site.yml
+- name: Database server
+  hosts: db
+  become: true
+  roles:
+    - postgres
+
+- name: Application server
+  hosts: app
+  become: true
+  vars:
+    db_host: "{{ hostvars['db-vm'].ansible_host }}"
+  roles:
+    - app
+    - nginx

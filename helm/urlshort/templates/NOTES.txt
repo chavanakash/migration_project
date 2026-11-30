@@ -1,0 +1,9 @@
+urlshort is deployed to namespace {{ .Release.Namespace }}.
+{{- if .Values.ingress.enabled }}
+
+  curl http://{{ .Values.ingress.host }}:8080/
+  curl -X POST http://{{ .Values.ingress.host }}:8080/api/links -H 'content-type: application/json' -d '{"url":"https://example.com"}'
+{{- end }}
+
+Database: {{ include "urlshort.dbHost" . }}{{ if .Values.database.host }} (EXTERNAL){{ end }}
+Read-only mode: {{ .Values.app.readOnly }}

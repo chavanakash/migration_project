@@ -1,0 +1,28 @@
+# Slimmed-down Argo CD for a laptop.
+configs:
+  params:
+    server.insecure: true        # TLS terminates at Traefik
+  cm:
+    timeout.reconciliation: 60s  # poll Git every minute (default 3m)
+
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 1
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostname: argocd.localtest.me
+
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }

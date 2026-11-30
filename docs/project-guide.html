@@ -1,0 +1,630 @@
+<title>urlshort Migration Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a "route map" — the migration is a line of stations from VM to Kubernetes; each phase is a stop with the same anatomy. */
+:root {
+  --bg: #f5f7f8;
+  --surface: #ffffff;
+  --ink: #14212b;
+  --muted: #566672;
+  --line: #d6dee3;
+  --accent: #0f6b8f;        /* the route line */
+  --accent-soft: #e1f0f6;
+  --legacy: #8a5a1f;        /* old world */
+  --legacy-soft: #f6ecdf;
+  --risk: #b4361f;
+  --risk-soft: #fbe8e4;
+  --ok: #2f7a4c;
+  --ok-soft: #e3f2e8;
+  --code-bg: #eef2f4;
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f171d; --surface: #16222b; --ink: #e4ecf0; --muted: #94a6b2; --line: #2a3a45;
+    --accent: #4fb3d9; --accent-soft: #15303d; --legacy: #e0a560; --legacy-soft: #33261a;
+    --risk: #f08a72; --risk-soft: #3a201b; --ok: #6cc690; --ok-soft: #173024; --code-bg: #1c2b35;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f171d; --surface: #16222b; --ink: #e4ecf0; --muted: #94a6b2; --line: #2a3a45;
+  --accent: #4fb3d9; --accent-soft: #15303d; --legacy: #e0a560; --legacy-soft: #33261a;
+  --risk: #f08a72; --risk-soft: #3a201b; --ok: #6cc690; --ok-soft: #173024; --code-bg: #1c2b35;
+  color-scheme: dark;
+}
+
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--f-body); }
+.wrap {
+  max-width: 1080px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 80px;
+}
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h2 { font-size: clamp(1.6rem, 3.2vw, 2.1rem); font-weight: 800; letter-spacing: -0.01em; }
+h3 { font-size: 1.15rem; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--f-mono); font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre.cmd { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 0; font: 400 0.84rem/1.6 var(--f-mono); }
+.eyebrow { font: 600 0.72rem/1 var(--f-body); text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); }
+section { padding-top: 64px; display: grid; gap: 20px; }
+.lede { font-size: 1.08rem; color: var(--muted); }
+
+/* ---------- hero ---------- */
+header.hero { padding-top: 56px; display: grid; gap: 18px; }
+header.hero h1 { font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 800; letter-spacing: -0.02em; }
+header.hero h1 span { color: var(--accent); }
+.route {
+  margin-top: 18px; position: relative; display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px;
+}
+.route::before { content: ""; position: absolute; left: 6%; right: 6%; top: 15px; height: 4px; background: linear-gradient(90deg, var(--legacy) 0 22%, var(--accent) 22% 100%); border-radius: 2px; }
+.stop { position: relative; display: grid; justify-items: center; gap: 8px; text-align: center; text-decoration: none; color: var(--ink); }
+.stop .dot { width: 34px; height: 34px; border-radius: 50%; background: var(--surface); border: 4px solid var(--accent); display: grid; place-items: center; font: 700 0.8rem var(--f-display); z-index: 1; }
+.stop.old .dot { border-color: var(--legacy); }
+.stop .nm { font: 600 0.8rem/1.25 var(--f-body); }
+.stop .tl { font: 400 0.7rem/1.2 var(--f-mono); color: var(--muted); }
+.stop:hover .dot, .stop:focus-visible .dot { background: var(--accent-soft); }
+.stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+@media (max-width: 760px) {
+  .route { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 22px; }
+  .route::before { display: none; }
+}
+
+/* ---------- generic blocks ---------- */
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.panel p { color: var(--muted); font-size: 0.95rem; }
+.panel h3 { font-size: 1.02rem; }
+.callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 14px 18px; border-radius: 0 8px 8px 0; }
+.callout.risk { border-color: var(--risk); background: var(--risk-soft); }
+.callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+.callout p { max-width: none; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.diagram pre.mermaid { margin: 0; background: transparent; display: flex; justify-content: center; }
+
+/* ---------- phases ---------- */
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; scroll-margin-top: 16px; }
+.phase-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
+.phase-head .num { font: 800 2.2rem/1 var(--f-display); color: var(--accent); min-width: 2ch; }
+.phase.old .phase-head .num { color: var(--legacy); }
+.phase-head .t { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.phase-head .t h3 { font-size: 1.3rem; }
+.phase-head .t .sub { color: var(--muted); font-size: 0.92rem; }
+.phase-head .time { font: 500 0.78rem var(--f-mono); color: var(--muted); background: var(--code-bg); padding: 3px 8px; border-radius: 999px; }
+.phase-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.phase-body > div { padding: 18px 22px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.phase-body > div + div { border-left: 1px solid var(--line); background: color-mix(in srgb, var(--code-bg) 45%, var(--surface)); }
+@media (max-width: 760px) { .phase-body { grid-template-columns: 1fr; } .phase-body > div + div { border-left: 0; border-top: 1px solid var(--line); } }
+.label { font: 600 0.7rem/1 var(--f-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+ul.steps, ul.plain { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+ul.steps li::marker { color: var(--accent); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 0.78rem/1 var(--f-mono); padding: 5px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.chip.k { border-color: var(--accent); color: var(--accent); }
+.why { display: grid; gap: 8px; }
+.why div { font-size: 0.9rem; }
+.why b { font-weight: 600; }
+.done { font-size: 0.9rem; border-top: 1px dashed var(--line); padding-top: 10px; }
+.done b { color: var(--ok); }
+.files { font: 400 0.8rem/1.6 var(--f-mono); color: var(--muted); }
+
+/* ---------- tables ---------- */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.72rem var(--f-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); background: var(--code-bg); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+td .alt { color: var(--muted); font-size: 0.84rem; }
+
+/* ---------- cutover timeline ---------- */
+.cut { display: grid; gap: 0; counter-reset: c; }
+.cut .row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; position: relative; padding-bottom: 18px; }
+.cut .row::before { content: ""; position: absolute; left: 21px; top: 36px; bottom: 0; width: 2px; background: var(--line); }
+.cut .row:last-child::before { display: none; }
+.cut .n { width: 44px; height: 36px; border-radius: 8px; background: var(--accent); color: var(--surface); display: grid; place-items: center; font: 700 0.95rem var(--f-display); }
+.cut .row > div { min-width: 0; display: grid; gap: 4px; }
+.cut .row p { color: var(--muted); font-size: 0.93rem; }
+.split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; max-width: 320px; margin-top: 4px; }
+.split i { display: block; }
+.split .v { background: var(--legacy); } .split .k8 { background: var(--accent); }
+.rb { font-size: 0.82rem; color: var(--risk); }
+
+/* repo tree */
+.tree { font: 400 0.84rem/1.75 var(--f-mono); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; white-space: pre; }
+.tree b { color: var(--accent); font-weight: 500; }
+.tree i { color: var(--muted); font-style: normal; }
+
+footer { padding-top: 64px; color: var(--muted); font-size: 0.85rem; }
+@media (prefers-reduced-motion: no-preference) { .stop .dot { transition: background .15s; } }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Project guide · DevOps portfolio project</div>
+  <h1>urlshort <span>Migration Lab</span></h1>
+  <p class="lede">You'll take one small, stateful app through the same migration path real companies follow, from hand-built virtual machines to containers, then to Kubernetes managed with Helm and Argo CD. It ends with a live cutover that loses no data. This page explains what each step does and why each tool was chosen, before you build or run anything.</p>
+
+  <nav class="route" aria-label="Migration phases">
+    <a class="stop old" href="#p0"><span class="dot">0</span><span class="nm">Plan</span><span class="tl">MIGRATION.md</span></a>
+    <a class="stop old" href="#p1"><span class="dot">1</span><span class="nm">Legacy VMs</span><span class="tl">Multipass · Ansible</span></a>
+    <a class="stop" href="#p2"><span class="dot">2</span><span class="nm">Containers</span><span class="tl">Docker · Compose</span></a>
+    <a class="stop" href="#p3"><span class="dot">3</span><span class="nm">CI</span><span class="tl">GitHub Actions</span></a>
+    <a class="stop" href="#p4"><span class="dot">4</span><span class="nm">Kubernetes</span><span class="tl">kind · Helm · Argo CD</span></a>
+    <a class="stop" href="#p5"><span class="dot">5</span><span class="nm">Observability</span><span class="tl">Prometheus · Loki</span></a>
+    <a class="stop" href="#p6"><span class="dot">6</span><span class="nm">Cutover</span><span class="tl">replication · LB</span></a>
+    <a class="stop" href="#p7"><span class="dot">7</span><span class="nm">IaC</span><span class="tl">Terraform</span></a>
+  </nav>
+</header>
+
+<!-- ============ WHY ============ -->
+<section id="why">
+  <div class="eyebrow">The idea</div>
+  <h2>One app, migrated four times</h2>
+  <p class="lede">Most learning projects are eight unrelated demos. This project is one system that keeps changing, so each phase has to deal with what the previous one left behind. Real migration work is like that.</p>
+  <div class="grid-3">
+    <div class="panel">
+      <h3>The app is boring on purpose</h3>
+      <p><b>urlshort</b> is a small URL shortener written in Python Flask, with a PostgreSQL database. You create a short code and it redirects to the original URL. Because the app is simple, your time goes into the infrastructure.</p>
+    </div>
+    <div class="panel">
+      <h3>It has real state</h3>
+      <p>The database is what makes migrations hard. Stateless apps are easy to move. Moving data while users are still writing to it is the skill this project is built to teach.</p>
+    </div>
+    <div class="panel">
+      <h3>You end up with evidence</h3>
+      <p>One GitHub repo, a written migration plan, postmortems from incidents you caused on purpose, a Grafana dashboard, and measured numbers: downtime in seconds and rows lost (target: zero).</p>
+    </div>
+  </div>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Endpoint</th><th>What it does</th><th>Why it exists for the migration</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /api/links</code></td><td>Creates a short link</td><td>The write path. This is what can lose data during a cutover.</td></tr>
+        <tr><td><code>GET /&lt;code&gt;</code></td><td>Redirects (302) to the original URL</td><td>The read path. Used to prove every link still works afterwards.</td></tr>
+        <tr><td><code>GET /healthz</code></td><td>"Is the process alive?" Never touches the database.</td><td>Kubernetes <b>liveness</b> probe</td></tr>
+        <tr><td><code>GET /readyz</code></td><td>"Can I reach the database?"</td><td>Kubernetes <b>readiness</b> probe</td></tr>
+        <tr><td><code>GET /metrics</code></td><td>Prometheus counters and latency histograms</td><td>Feeds Grafana and the alerts</td></tr>
+        <tr><td><code>GET /api/stats</code></td><td>Row counts grouped by which stack wrote them</td><td>Shows where writes landed during the cutover</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ BIG PICTURE ============ -->
+<section id="picture">
+  <div class="eyebrow">The big picture</div>
+  <h2>Where we start, and where we end up</h2>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  subgraph START["Start · legacy VMs"]
+    U1([user]) --> NG[nginx] --> GU["gunicorn + Flask<br/>(systemd)<br/>app-vm"]
+    GU --> PG1[("PostgreSQL<br/>db-vm")]
+  end
+  subgraph END["End · Kubernetes (kind)"]
+    U2([user]) --> TR[Traefik Ingress] --> SVC[Service] --> DEP["Deployment<br/>2–4 pods + HPA"]
+    DEP --> PG2[("Postgres<br/>StatefulSet + PVC")]
+    ARGO[Argo CD] -. "syncs from Git" .-> DEP
+    PROM["Prometheus · Grafana<br/>Loki · Alloy"] -. "metrics + logs" .-> DEP
+  end
+  START == "Phase 6: weighted LB +<br/>logical replication" ==> END
+</pre>
+  </div>
+  <div class="grid-2">
+    <div class="callout"><p><b>Everything runs on your Mac, for free.</b> The "cloud" is Multipass VMs plus a kind cluster (Kubernetes running inside Docker). The only external services are GitHub, for code and CI, and GHCR, the free GitHub image registry.</p></div>
+    <div class="callout risk"><p><b>Before Phase 5:</b> Docker Desktop is set to about 4 GB of memory. Raise it to <b>8 GB</b> (Settings → Resources). Argo CD, Prometheus, Grafana and Loki together need about 3 GB.</p></div>
+  </div>
+</section>
+
+<!-- ============ PHASES ============ -->
+<section id="phases">
+  <div class="eyebrow">Phase by phase</div>
+  <h2>The route, stop by stop</h2>
+  <p class="lede">Each phase card uses the same layout: the goal, what you do, the tools and why they were chosen, the concepts you'll learn, and how you know you're done. In total it's about 3–4 weeks at 1–2 hours a day.</p>
+
+  <!-- P0 -->
+  <article class="phase old" id="p0">
+    <div class="phase-head"><span class="num">0</span><div class="t"><h3>Plan the migration</h3><span class="sub">Write the plan before building anything</span></div><span class="time">half a day</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What you do</div>
+        <ul class="steps">
+          <li>Read <code>docs/MIGRATION.md</code>: current state, target state, risks and success criteria.</li>
+          <li>Fill in the <b>why</b>: what's wrong with the VMs that justifies the move?</li>
+          <li>Agree on success criteria up front: 0 rows lost, a write freeze shorter than N seconds, no read downtime.</li>
+        </ul>
+        <div class="callout"><p>Writing down the risks and a rollback plan for each step is what separates migration engineering from following a tutorial. Interviewers ask about this more than they ask about YAML.</p></div>
+      </div>
+      <div>
+        <div class="label">Concepts</div>
+        <p>Risk assessment, success criteria, rollback planning, and go/no-go checkpoints.</p>
+        <div class="files">docs/MIGRATION.md</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- P1 -->
+  <article class="phase old" id="p1">
+    <div class="phase-head"><span class="num">1</span><div class="t"><h3>Build the legacy world</h3><span class="sub">Recreate the server you'd inherit on day one at a company</span></div><span class="time">2–3 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What you do</div>
+        <ul class="steps">
+          <li><code>make vms</code> creates two Ubuntu 24.04 VMs: <b>app-vm</b> and <b>db-vm</b>.</li>
+          <li><b>First, by hand</b>, following <code>docs/phase-1-manual.md</code>: install Postgres, create users, write a systemd unit and an nginx config. Type every command yourself.</li>
+          <li><b>Then automate it</b>: <code>make ansible</code> runs three roles (postgres, app, nginx) that produce the same result.</li>
+          <li>Run Ansible a second time. Every task should report "ok" and none should report "changed". That's what <b>idempotency</b> means.</li>
+        </ul>
+        <div class="done"><b>Done when</b> deleting the VMs and running <code>make vms &amp;&amp; make ansible</code> gives you a working app.</div>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">Multipass</span><span class="chip k">Ansible</span><span class="chip">systemd</span><span class="chip">nginx</span><span class="chip">cloud-init</span></div>
+        <div class="why">
+          <div><b>Multipass, not Vagrant:</b> your Mac is Apple Silicon (arm64), and VirtualBox, which Vagrant normally uses, doesn't run well on it. Multipass starts real Ubuntu VMs natively.</div>
+          <div><b>Ansible:</b> agentless (it only needs SSH), readable YAML, and still the standard for configuring servers.</div>
+        </div>
+        <div class="label">Concepts</div>
+        <p>Linux users and permissions, systemd and its hardening options, reverse proxies, <code>pg_hba.conf</code>, restart vs. reload, idempotency.</p>
+        <div class="files">legacy/ · ansible/roles/{postgres,app,nginx}</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- P2 -->
+  <article class="phase" id="p2">
+    <div class="phase-head"><span class="num">2</span><div class="t"><h3>Containerize</h3><span class="sub">The same three tiers, now as containers, with an offline data move</span></div><span class="time">2–3 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What you do</div>
+        <ul class="steps">
+          <li>Read the <b>multi-stage Dockerfile</b>. Build tools stay in stage one, and the final image only contains the virtualenv and the code. It runs as a non-root user (uid 10001) and has a built-in health check.</li>
+          <li><code>make compose</code> starts db, app and nginx on <code>localhost:8081</code>.</li>
+          <li><code>make migrate-compose</code> freezes writes on the VM, runs <code>pg_dump</code>, restores into Compose, and compares row counts. It <b>measures the downtime</b>.</li>
+          <li><code>make scan</code> scans the image with Trivy for known vulnerabilities.</li>
+        </ul>
+        <div class="callout risk"><p><b>Lesson:</b> dump/restore needs downtime, and the downtime grows with data size. Write down your number. Phase 6 exists to bring it close to zero.</p></div>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">Docker</span><span class="chip k">Compose</span><span class="chip">Trivy</span><span class="chip">pg_dump</span></div>
+        <div class="why">
+          <div><b>Compose before Kubernetes:</b> it lets you learn images, volumes and container networking without Kubernetes complexity on top.</div>
+          <div><b>Trivy:</b> a free, fast scanner for images, filesystems and IaC. CI uses the same tool.</div>
+        </div>
+        <div class="label">Concepts</div>
+        <p>Image layers and caching, volumes vs. bind mounts, Docker DNS, 12-factor config through environment variables, offline migration.</p>
+        <div class="files">app/Dockerfile · docker/ · scripts/migrate-vm-to-compose.sh</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- P3 -->
+  <article class="phase" id="p3">
+    <div class="phase-head"><span class="num">3</span><div class="t"><h3>CI pipeline</h3><span class="sub">Every push becomes a tested, scanned, versioned image</span></div><span class="time">1–2 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">Pipeline stages</div>
+        <ul class="steps">
+          <li><b>test</b>: ruff (lint) and pytest. The tests don't need a database.</li>
+          <li><b>helm-lint</b>: checks that the chart renders for both dev and prod.</li>
+          <li><b>build → scan → push</b>: builds the image and fails on fixable HIGH or CRITICAL CVEs. It then pushes to <code>ghcr.io/&lt;you&gt;/urlshort:sha-abc1234</code>.</li>
+          <li><b>gitops-bump</b>: edits the image tag in <code>helm/urlshort/values-dev.yaml</code> and commits the change. <b>That commit is the deployment.</b></li>
+        </ul>
+        <div class="done"><b>Done when</b> a code change reaches the cluster without you running any deploy command.</div>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">GitHub Actions</span><span class="chip k">GHCR</span><span class="chip">Trivy</span></div>
+        <div class="why">
+          <div><b>Image tags are git SHAs, never <code>latest</code>:</b> you always know exactly what's running, and a rollback is just an older tag.</div>
+          <div><b>Trivy runs from a pinned container image</b> rather than a third-party action, which reduces supply-chain risk.</div>
+        </div>
+        <div class="label">Concepts</div>
+        <p>Pipeline design, caching, artifact versioning, secret handling, supply-chain basics.</p>
+        <div class="files">.github/workflows/ci.yml</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- P4 -->
+  <article class="phase" id="p4">
+    <div class="phase-head"><span class="num">4</span><div class="t"><h3>Kubernetes with Helm and Argo CD</h3><span class="sub">The core phase, where most of the concepts interviews ask about come together</span></div><span class="time">4–5 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What you do</div>
+        <ul class="steps">
+          <li><code>make cluster</code> creates a kind cluster (1 control plane and 2 workers), then installs <b>Traefik</b> and <b>Argo CD</b>, then applies the root Application. Only these steps are imperative.</li>
+          <li>From then on, Argo CD installs everything else from Git: the app chart, metrics-server and the monitoring stack.</li>
+          <li>Study the Helm chart: Deployment with probes, resource limits, rolling updates with <code>maxUnavailable: 0</code>, topology spread, a read-only root filesystem, HPA, PDB, and a Postgres StatefulSet with a PVC.</li>
+          <li><b>Break it on purpose</b> using <code>docs/INCIDENTS.md</code>: OOMKilled, a Service with no endpoints, a failing readiness probe, a deleted database pod, a bad image tag, a wrong password. Write a postmortem for each.</li>
+        </ul>
+        <div class="done"><b>Done when</b> <code>http://urlshort.localtest.me:8080</code> works and you can explain all six incidents from memory.</div>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">kind</span><span class="chip k">Helm</span><span class="chip k">Argo CD</span><span class="chip">Traefik</span><span class="chip">metrics-server</span></div>
+        <div class="why">
+          <div><b>kind:</b> real multi-node Kubernetes running in Docker, in about a minute, for free.</div>
+          <div><b>Helm:</b> one chart with <code>values-dev.yaml</code> and <code>values-prod.yaml</code>. The same templates serve every environment, which is what most companies do.</div>
+          <div><b>Argo CD:</b> Git becomes the source of truth. With self-heal on, a manual <code>kubectl edit</code> gets reverted. The UI shows drift and sync status at a glance.</div>
+          <div><b>Traefik, not ingress-nginx:</b> the ingress-nginx project was retired in March 2026. Traefik is actively maintained and has a clean Helm chart.</div>
+        </div>
+        <div class="files">k8s/ · helm/urlshort/ · argocd/ · docs/INCIDENTS.md</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- P5 -->
+  <article class="phase" id="p5">
+    <div class="phase-head"><span class="num">5</span><div class="t"><h3>Observability</h3><span class="sub">See what the system is doing before you start moving traffic</span></div><span class="time">2 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What's included</div>
+        <ul class="steps">
+          <li><b>kube-prometheus-stack</b> (Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter), deployed by Argo CD.</li>
+          <li>The app chart ships a <b>ServiceMonitor</b> (scrape config), a <b>PrometheusRule</b> (alerts) and a <b>Grafana dashboard</b> as code.</li>
+          <li>Dashboard built on the <b>RED method</b>: Rate, Errors and Duration (p50/p95/p99), plus memory against the limit and restarts.</li>
+          <li>Two alerts: 5xx rate above 5% for 2 minutes, and a pod restarting more than 3 times in 10 minutes.</li>
+          <li><b>Loki</b> (single-binary mode) stores logs and <b>Alloy</b> ships pod logs to it. You can search them in Grafana.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">Prometheus</span><span class="chip k">Grafana</span><span class="chip">Alertmanager</span><span class="chip k">Loki</span><span class="chip">Alloy</span></div>
+        <div class="why">
+          <div><b>Alloy, not Promtail:</b> Promtail reached end of life in 2026. Alloy is Grafana's supported replacement.</div>
+          <div><b>Monitoring is defined in the chart:</b> each app brings its own alerts and dashboard, so nobody configures them by hand.</div>
+        </div>
+        <div class="label">Concepts</div>
+        <p>Metrics vs. logs, PromQL, histograms and percentiles, SLIs and SLOs, useful alerts vs. noisy ones.</p>
+      </div>
+    </div>
+  </article>
+
+  <!-- P6 -->
+  <article class="phase" id="p6">
+    <div class="phase-head"><span class="num">6</span><div class="t"><h3>Zero-downtime cutover</h3><span class="sub">The capstone, explained in detail below</span></div><span class="time">2–3 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What you do</div>
+        <ul class="steps">
+          <li>Put an <b>nginx load balancer</b> on <code>localhost:8090</code> in front of both stacks.</li>
+          <li>Start <b>PostgreSQL logical replication</b> from db-vm into the in-cluster Postgres.</li>
+          <li>Shift traffic <b>100/0 → 90/10 → 50/50 → 0/100</b> while a load generator keeps writing.</li>
+          <li>Freeze writes for a few seconds, verify with counts <b>and checksums</b>, switch the database, then unfreeze.</li>
+          <li><code>make verify</code> confirms that every link created during the run still resolves.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">logical replication</span><span class="chip k">nginx weights</span><span class="chip">loadgen.py</span><span class="chip">verify_codes.py</span></div>
+        <div class="label">Concepts</div>
+        <p>Replication, consistency, traffic shifting, write freezes, rollback, how to prove there was no data loss.</p>
+        <div class="files">cutover/ · scripts/cutover/ · scripts/loadgen.py</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- P7 -->
+  <article class="phase" id="p7">
+    <div class="phase-head"><span class="num">7</span><div class="t"><h3>Bootstrap as code</h3><span class="sub">Replace the bootstrap script with Terraform</span></div><span class="time">1–2 days</span></div>
+    <div class="phase-body">
+      <div>
+        <div class="label">What you do</div>
+        <ul class="steps">
+          <li><code>make clean-cluster &amp;&amp; make cluster-tf</code>. Terraform creates the kind cluster, installs Traefik and Argo CD with Helm, and creates the root app.</li>
+          <li>Compare it with <code>scripts/bootstrap-cluster.sh</code>. It produces the same result, but now there's a plan, state and drift detection.</li>
+          <li>Stretch goal: run the same setup on the Oracle Cloud Always Free tier.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="label">Tools</div>
+        <div class="tools"><span class="chip k">Terraform</span><span class="chip">kind provider</span><span class="chip">helm provider</span></div>
+        <div class="why"><div><b>Terraform manages the platform, Argo CD manages what runs on it.</b> Terraform isn't good at continuously reconciling drift inside a cluster, and Argo CD is built for exactly that.</div></div>
+        <div class="files">terraform/</div>
+      </div>
+    </div>
+  </article>
+</section>
+
+<!-- ============ GITOPS ============ -->
+<section id="gitops">
+  <div class="eyebrow">How a change reaches the cluster</div>
+  <h2>The GitOps loop</h2>
+  <p class="lede">You never run <code>kubectl apply</code> or <code>helm install</code> for the app. You change Git, and the cluster updates itself to match.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  DEV([you: git push]) --> GH[GitHub repo]
+  GH --> CI["GitHub Actions<br/>test · lint · build · Trivy"]
+  CI -->|push image sha-abc1234| GHCR[(GHCR)]
+  CI -->|"commit: tag = sha-abc1234<br/>in values-dev.yaml"| GH
+  ARGO["Argo CD<br/>(polls Git every 60s)"] -->|reads| GH
+  ARGO -->|"helm template + apply"| K8S[kind cluster]
+  K8S -->|pulls image| GHCR
+</pre>
+  </div>
+  <div class="grid-3">
+    <div class="panel"><h3>App of apps</h3><p><code>argocd/root.yaml</code> is the only Application you apply by hand. It points at <code>argocd/apps/</code>. To install something new, add a file there and push.</p></div>
+    <div class="panel"><h3>Self-heal</h3><p>If someone edits a resource with kubectl, Argo CD reverts it within about a minute. Roll back with <code>git revert</code>, not <code>kubectl rollout undo</code>.</p></div>
+    <div class="panel"><h3>Dev and prod</h3><p>Dev syncs automatically. Prod (<code>argocd/optional/</code>) has auto-sync turned off, so a promotion is a deliberate action.</p></div>
+  </div>
+</section>
+
+<!-- ============ CUTOVER DEEP DIVE ============ -->
+<section id="cutover">
+  <div class="eyebrow">Phase 6 in detail</div>
+  <h2>Compute first, data second</h2>
+  <p class="lede">If both stacks took traffic while writing to different databases, the data would split in two and you'd have no clean way to merge it. So we move the app tier first, with both stacks sharing the old database. Then we move the data in one short, verified step.</p>
+
+  <div class="diagram">
+<pre class="mermaid">
+sequenceDiagram
+  participant LB as nginx LB :8090
+  participant VM as app-vm
+  participant K as k8s app
+  participant DV as db-vm (Postgres)
+  participant DK as k8s Postgres
+  Note over LB,DK: Step 3 · both apps share db-vm
+  K->>DV: reads/writes (database.host = db-vm IP)
+  DV-->>DK: logical replication (streaming)
+  Note over LB: Step 4 · 90/10 → 50/50 → 0/100
+  LB->>K: 100% of traffic
+  Note over K,DK: Step 5 · freeze writes, drain, checksum
+  K->>DK: switch database.host → in-cluster, unfreeze
+</pre>
+  </div>
+
+  <div class="cut">
+    <div class="row"><span class="n">1</span><div><h3>Prepare</h3><p><code>make cutover-prepare</code>: sets <code>wal_level=logical</code> on db-vm (via Ansible, so the change is in code), checks that a pod can reach db-vm, and starts the LB at 100% VM.</p><div class="split"><i class="v" style="width:100%"></i></div></div></div>
+    <div class="row"><span class="n">2</span><div><h3>Start the load</h3><p><code>make load</code> in a second terminal. It writes about 10 links per second, reads them back, and logs every code it created to a file.</p></div></div>
+    <div class="row"><span class="n">3</span><div><h3>Share the database and replicate</h3><p><code>make cutover-shared-db</code>: a Git commit points the k8s app at db-vm. db-vm publishes the <code>links</code> table, and the in-cluster Postgres subscribes to it.</p><span class="rb">Rollback: revert the commit</span></div></div>
+    <div class="row"><span class="n">4</span><div><h3>Shift traffic gradually</h3><p><code>set-weights.sh 90 10</code> → <code>50 50</code> → <code>0 100</code>. Check Grafana between steps. Go/no-go: 5xx below 1%, p95 within target, no restarts.</p><div class="split"><i class="v" style="width:50%"></i><i class="k8" style="width:50%"></i></div><span class="rb">Rollback: make rollback (instant)</span></div></div>
+    <div class="row"><span class="n">5</span><div><h3>Move the data</h3><p><code>make cutover-db</code>: <code>READ_ONLY=true</code> (writes return 503 while reads keep working), then waits for replication to drain, compares counts <b>and an md5 checksum</b>, drops the subscription, and switches to the in-cluster DB and unfreezes in one commit. It reports the length of the freeze window.</p><div class="split"><i class="k8" style="width:100%"></i></div><span class="rb">After this step, rolling back needs reverse replication (a stretch goal)</span></div></div>
+    <div class="row"><span class="n">6</span><div><h3>Prove it</h3><p><code>make verify</code> requests every code the load generator created. All of them must return 302. Record the results in MIGRATION.md §7, keep the VMs read-only for a few days as a fallback, then delete them.</p></div></div>
+  </div>
+
+  <h3 style="margin-top:12px">Design decisions that make this safe</h3>
+  <div class="grid-2">
+    <div class="panel"><h3>Text primary keys, not SERIAL</h3><p>Logical replication doesn't copy sequences. With auto-increment IDs, the new database would start counting from 1 and collide with existing rows after the switch. Random 8-character codes avoid this.</p></div>
+    <div class="panel"><h3>A read-only switch in the app</h3><p><code>READ_ONLY=true</code> rejects writes with a clear 503 while reads keep working. Users get a short write pause instead of an outage.</p></div>
+    <div class="panel"><h3>Liveness and readiness check different things</h3><p><code>/healthz</code> never checks the database. If it did, a database outage would make Kubernetes restart every pod, which only adds noise. <code>/readyz</code> does check it, so unhealthy pods stop receiving traffic.</p></div>
+    <div class="panel"><h3><code>served_by</code> on every row</h3><p>Each row records which stack wrote it (vm, compose or k8s), so <code>/api/stats</code> shows where writes landed during the shift.</p></div>
+    <div class="panel"><h3>Checksums, not just counts</h3><p>Equal row counts can hide differences in content. The script compares an md5 of every code and URL before switching.</p></div>
+    <div class="panel"><h3>Config changes roll the pods</h3><p>The Deployment carries a checksum of its ConfigMap and Secret, so changing <code>READ_ONLY</code> or the database host triggers a rolling restart automatically.</p></div>
+  </div>
+</section>
+
+<!-- ============ TOOLBOX ============ -->
+<section id="tools">
+  <div class="eyebrow">Toolbox</div>
+  <h2>Every tool, and why it was chosen</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Tool</th><th>Role here</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td>Multipass</td><td>Legacy Ubuntu VMs</td><td>Runs natively on Apple Silicon. <span class="alt">Vagrant + VirtualBox doesn't work well on arm64.</span></td></tr>
+        <tr><td>Ansible</td><td>Configures the VMs</td><td>Agentless, idempotent, the industry standard for servers. <span class="alt">Alternatives: Chef or Puppet, which need agents.</span></td></tr>
+        <tr><td>Docker / Compose</td><td>Images and the Phase 2 stack</td><td>The standard container toolchain. Compose is the simplest way to run several containers.</td></tr>
+        <tr><td>Trivy</td><td>Image vulnerability scanning</td><td>Free and fast; the same tool runs locally and in CI.</td></tr>
+        <tr><td>GitHub Actions</td><td>CI pipeline</td><td>Free for public repos and built into GitHub. <span class="alt">Jenkins would need a server to run.</span></td></tr>
+        <tr><td>GHCR</td><td>Image registry</td><td>Free, and authenticates with the token the workflow already has.</td></tr>
+        <tr><td>kind</td><td>Local Kubernetes</td><td>Real multi-node clusters in Docker, quick to destroy and recreate. <span class="alt">minikube and k3d are similar.</span></td></tr>
+        <tr><td>Traefik</td><td>Ingress controller</td><td>Maintained, simple Helm chart. <span class="alt">ingress-nginx was retired in March 2026.</span></td></tr>
+        <tr><td>Helm</td><td>Packages the app</td><td>Templates plus per-environment values, and the format most third-party software ships in. <span class="alt">Kustomize is the main alternative.</span></td></tr>
+        <tr><td>Argo CD</td><td>GitOps delivery</td><td>Git as the source of truth, self-healing, and a clear UI. <span class="alt">Flux is the main alternative and has no UI.</span></td></tr>
+        <tr><td>metrics-server</td><td>CPU/memory metrics</td><td>Required by <code>kubectl top</code> and the HPA.</td></tr>
+        <tr><td>Prometheus + Grafana</td><td>Metrics, dashboards, alerts</td><td>The default open-source monitoring stack on Kubernetes.</td></tr>
+        <tr><td>Loki + Alloy</td><td>Logs</td><td>Searchable in the same Grafana. <span class="alt">Alloy replaces Promtail, which is end of life.</span></td></tr>
+        <tr><td>PostgreSQL logical replication</td><td>Online data migration</td><td>Built into Postgres, works per table, and lets you cut over with almost no downtime.</td></tr>
+        <tr><td>nginx (cutover LB)</td><td>Weighted traffic shifting</td><td>Upstream weights plus a graceful reload let you change the split without dropping connections.</td></tr>
+        <tr><td>Terraform</td><td>Bootstrap as code</td><td>Plan, state and drift detection, and the most common IaC tool in job listings.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ REPO ============ -->
+<section id="repo">
+  <div class="eyebrow">Where things live</div>
+  <h2>Repository map</h2>
+<div class="tree"><b>migration_project/</b>
+├── <b>app/</b>                 <i>Flask app, tests, multi-stage Dockerfile</i>
+├── <b>legacy/</b>              <i>Multipass VM scripts + cloud-init          (Phase 1)</i>
+├── <b>ansible/</b>             <i>roles: postgres · app · nginx              (Phase 1)</i>
+├── <b>docker/</b>              <i>Compose stack + nginx                      (Phase 2)</i>
+├── <b>.github/workflows/</b>   <i>CI: test → scan → push → GitOps bump       (Phase 3)</i>
+├── <b>k8s/</b>                 <i>kind config, Traefik + Argo CD values      (Phase 4)</i>
+├── <b>helm/urlshort/</b>       <i>the app chart + Postgres, alerts, dashboard (Phase 4–5)</i>
+├── <b>argocd/</b>              <i>root app-of-apps, apps/, optional/prod     (Phase 4–5)</i>
+├── <b>cutover/</b>             <i>weighted nginx LB                          (Phase 6)</i>
+├── <b>scripts/</b>             <i>bootstrap, migrations, cutover/, loadgen, verify</i>
+├── <b>terraform/</b>           <i>kind + Helm providers                      (Phase 7)</i>
+├── <b>docs/</b>                <i>MIGRATION.md · INCIDENTS.md · phase-1-manual.md</i>
+└── Makefile             <i>one target per step: run `make help`</i></div>
+</section>
+
+<!-- ============ GETTING STARTED ============ -->
+<section id="start">
+  <div class="eyebrow">Before you run anything</div>
+  <h2>Setup checklist</h2>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>Already installed on your Mac</h3>
+      <div class="tools"><span class="chip">docker</span><span class="chip">kind</span><span class="chip">kubectl</span><span class="chip">helm</span><span class="chip">terraform</span><span class="chip">argocd</span><span class="chip">trivy</span><span class="chip">python3</span></div>
+      <h3 style="margin-top:8px">Still to install</h3>
+<pre class="cmd">brew install --cask multipass
+brew install ansible</pre>
+    </div>
+    <div class="panel">
+      <h3>One-time GitHub setup</h3>
+      <ul class="plain">
+        <li>Push this folder to a <b>public</b> repo named <code>migration_project</code>.</li>
+        <li>Run <code>scripts/set-repo.sh &lt;your-github-user&gt;</code>, then commit and push.</li>
+        <li>After the first CI run, set the GHCR <code>urlshort</code> package to <b>Public</b>.</li>
+        <li>Raise Docker Desktop memory to <b>8 GB</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>URL</th><th>What</th><th>Login</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">urlshort.localtest.me:8080</td><td>The app on Kubernetes</td><td>–</td></tr>
+        <tr><td class="mono">argocd.localtest.me:8080</td><td>Argo CD UI</td><td>admin / <code>make argocd-password</code></td></tr>
+        <tr><td class="mono">grafana.localtest.me:8080</td><td>Grafana</td><td>admin / admin</td></tr>
+        <tr><td class="mono">localhost:8081</td><td>Compose stack (Phase 2)</td><td>–</td></tr>
+        <tr><td class="mono">localhost:8090</td><td>Cutover load balancer (Phase 6)</td><td>–</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="lede"><code>*.localtest.me</code> is a public DNS name that always resolves to 127.0.0.1, so no <code>/etc/hosts</code> edits are needed.</p>
+</section>
+
+<!-- ============ PROD GAPS ============ -->
+<section id="gaps">
+  <div class="eyebrow">Know the shortcuts</div>
+  <h2>Lab shortcuts and their production equivalents</h2>
+  <p class="lede">Being able to explain these differences in an interview is as valuable as the project itself.</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>In this lab</th><th>In production</th></tr></thead>
+      <tbody>
+        <tr><td>Passwords in plain text in Git and Ansible vars</td><td>Ansible Vault; External Secrets Operator or Sealed Secrets; a cloud secret manager</td></tr>
+        <tr><td>Single-pod Postgres StatefulSet</td><td>A managed database (RDS, Cloud SQL) or an operator such as CloudNativePG for backups, failover and upgrades</td></tr>
+        <tr><td>HTTP and default logins for Argo CD and Grafana</td><td>TLS via cert-manager, SSO through an identity provider, RBAC</td></tr>
+        <tr><td>A <code>latest</code> tag before the first CI run</td><td>Immutable SHA or semver tags only, ideally pinned by digest and signed</td></tr>
+        <tr><td>Rollback only before the database switch</td><td>Reverse replication set up in advance, so rollback is possible after the switch too</td></tr>
+        <tr><td>One cluster on a laptop</td><td>Separate clusters or accounts per environment, with promotion between them</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ PAYOFF ============ -->
+<section id="payoff">
+  <div class="eyebrow">What you'll have at the end</div>
+  <h2>The portfolio piece</h2>
+  <div class="grid-3">
+    <div class="panel"><h3>Written evidence</h3><p>MIGRATION.md with measured results, and INCIDENTS.md with six postmortems.</p></div>
+    <div class="panel"><h3>Visual evidence</h3><p>An architecture diagram for each phase and a screen recording of the Grafana dashboard during the cutover.</p></div>
+    <div class="panel"><h3>The résumé line</h3><p>"Migrated a stateful app from VMs to Kubernetes using Helm, Argo CD GitOps, PostgreSQL logical replication and a weighted traffic cutover, with zero data loss and a write freeze of under N seconds."</p></div>
+  </div>
+  <div class="callout ok"><p><b>Suggested order:</b> read this page, then <code>docs/MIGRATION.md</code>, then <code>docs/phase-1-manual.md</code>. Install Multipass and Ansible, then start Phase 1 by hand.</p></div>
+</section>
+
+<footer>urlshort Migration Lab · project guide · source: <span class="mono">docs/project-guide.html</span></footer>
+</div>

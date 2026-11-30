@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=urlshort (legacy VM deployment)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=urlshort
+Group=urlshort
+WorkingDirectory=/opt/urlshort/src
+EnvironmentFile=/etc/urlshort.env
+ExecStart=/opt/urlshort/venv/bin/gunicorn --bind 127.0.0.1:{{ app_port }} --workers 1 --threads 8 --access-logfile - app:app
+Restart=on-failure
+RestartSec=3
+# Basic hardening - read about each of these.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

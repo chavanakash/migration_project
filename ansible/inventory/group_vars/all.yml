@@ -1,0 +1,17 @@
+# Shared settings for the legacy estate.
+# Lab only: in real life the password lives in Ansible Vault, not plain text.
+db_name: urlshort
+db_user: urlshort
+db_password: urlshort-lab-password
+
+# Phase 6 flips this to "logical" so the Kubernetes Postgres can subscribe.
+postgres_wal_level: replica
+
+# Who may connect to Postgres over the network. Multipass VMs and the Mac
+# (and therefore Docker/kind, which NAT through it) live on this subnet.
+postgres_allowed_cidrs:
+  - 192.168.64.0/24
+
+app_port: 8000
+app_read_only: false
+app_served_by: vm

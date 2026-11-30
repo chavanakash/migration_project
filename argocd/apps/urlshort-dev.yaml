@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: urlshort-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"   # after monitoring CRDs exist
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/chavanakash/migration_project.git
+    targetRevision: main
+    path: helm/urlshort
+    helm:
+      releaseName: urlshort
+      valueFiles:
+        - values-dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: urlshort
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true   # kubectl edits get reverted: Git is the source of truth
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true   # ServiceMonitor CRD may arrive later
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
+  # The HPA owns replicas - don't fight it.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]

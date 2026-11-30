@@ -1,0 +1,52 @@
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name: [postgresql, python3-psycopg2]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Find the installed PostgreSQL major version
+  ansible.builtin.shell: ls /etc/postgresql | sort -V | tail -1
+  register: pg_ver
+  changed_when: false
+
+- name: Set config path fact
+  ansible.builtin.set_fact:
+    pg_conf_dir: "/etc/postgresql/{{ pg_ver.stdout }}/main"
+
+- name: Lab settings (listen on all interfaces, WAL level)
+  ansible.builtin.template:
+    src: lab.conf.j2
+    dest: "{{ pg_conf_dir }}/conf.d/lab.conf"
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  # wal_level needs a full restart, not a reload.
+  notify: Restart postgresql
+
+- name: Allow app/replication clients from the lab subnet
+  ansible.builtin.blockinfile:
+    path: "{{ pg_conf_dir }}/pg_hba.conf"
+    marker: "# {mark} ANSIBLE MANAGED lab access"
+    # Logical replication connects to a named database (replication=database),
+    # so this one line covers both the app and the Phase 6 subscriber.
+    block: |
+      {% for cidr in postgres_allowed_cidrs %}
+      host  {{ db_name }}  all  {{ cidr }}  scram-sha-256
+      {% endfor %}
+  notify: Reload postgresql
+
+- name: Flush handlers so Postgres is up with the new config
+  ansible.builtin.meta: flush_handlers
+
+- name: Create application role
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: "{{ db_user }}"
+    password: "{{ db_password }}"
+
+- name: Create application database
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: "{{ db_name }}"
+    owner: "{{ db_user }}"

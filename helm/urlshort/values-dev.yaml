@@ -1,0 +1,23 @@
+# dev environment - deployed by Argo CD (argocd/apps/urlshort-dev.yaml).
+# CI rewrites the line tagged @ci-image-tag; scripts/cutover/* rewrite the
+# lines tagged @cutover-*. Keep those markers intact.
+image:
+  tag: "latest"  # @ci-image-tag
+
+replicaCount: 2
+
+app:
+  readOnly: false  # @cutover-readonly
+
+database:
+  host: ""  # @cutover-dbhost
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true
+  grafanaDashboard: true

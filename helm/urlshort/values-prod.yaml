@@ -1,0 +1,33 @@
+# prod-like settings. Deploy with argocd/optional/urlshort-prod.yaml once your
+# laptop has the memory for it.
+image:
+  tag: ""  # pin an explicit, promoted tag here - never "latest"
+
+replicaCount: 3
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 256Mi }
+
+postgres:
+  storage: 5Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+ingress:
+  host: urlshort-prod.localtest.me
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 6
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true
+  grafanaDashboard: false   # dev already ships the dashboard

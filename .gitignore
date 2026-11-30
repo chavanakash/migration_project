@@ -1,0 +1,20 @@
+# secrets / generated
+legacy/.ssh/
+ansible/inventory/hosts.ini
+cutover/created-codes.txt
+cutover/lb/nginx.conf
+*.dump
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# terraform (commit .terraform.lock.hcl, not state)
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+
+.DS_Store
