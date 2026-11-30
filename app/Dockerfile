@@ -16,7 +16,12 @@ ENV PATH=/venv/bin:$PATH \
     APP_VERSION=$APP_VERSION \
     PORT=8000
 
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# Base images lag behind Debian security fixes; pull them in at build time
+# (this is what the Trivy gate in CI caught on the first run).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /venv /venv
 COPY src/ /app/
 WORKDIR /app
